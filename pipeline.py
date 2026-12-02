@@ -1,3 +1,4 @@
+
 """Refinra pipeline router and shared verdict-driven orchestration."""
 from __future__ import annotations
 
@@ -66,6 +67,7 @@ def run_provider_pipeline(question, *, solver=None, verifier=None, critic=None,
     latest_verifier = ""
     latest_critique = ""
     feedback = None
+    previous_solver_answer = None
     verified = False
     last_verdict = "FAIL"
     last_confidence = 0.0
@@ -74,7 +76,9 @@ def run_provider_pipeline(question, *, solver=None, verifier=None, critic=None,
         attempt = AttemptRecord(number=attempt_no)
         state.start_stage("solver", attempt_no)
         try:
-            latest_solver = solver(question, feedback)
+            latest_solver = solver(
+                question, feedback, previous_solver_answer
+            )
             if not isinstance(latest_solver, str) or not latest_solver.strip():
                 raise ValueError("Solver returned an empty answer.")
             latest_solver = latest_solver.strip()
@@ -96,8 +100,8 @@ def run_provider_pipeline(question, *, solver=None, verifier=None, critic=None,
                 break
 
             attempt.status = "failed_verification"
-            # Critic runs once for every failed attempt; its feedback is passed to
-            # the next Solver when another attempt remains.
+            # Critic runs once for every failed attempt; its feedback and the
+            # previous Solver answer are passed to the next Solver attempt.
             state.start_stage("critic", attempt_no)
             latest_critique = critic(question, latest_solver, latest_verifier)
             if not isinstance(latest_critique, str) or not latest_critique.strip():
@@ -106,6 +110,8 @@ def run_provider_pipeline(question, *, solver=None, verifier=None, critic=None,
             attempt.critic_feedback = latest_critique
             state.complete_stage("critic", latest_critique, attempt_no)
             state.add_attempt(attempt)
+
+            previous_solver_answer = latest_solver
             feedback = latest_critique
 
         except Exception as exc:
@@ -129,25 +135,33 @@ def run_provider_pipeline(question, *, solver=None, verifier=None, critic=None,
             f"\nMaximum attempts reached ({limit}). The answer remains UNVERIFIED."
         )
 
-    state.start_stage("finalizer")
-    try:
-        final_answer = finalizer(
-            question, latest_solver, latest_verifier, latest_critique, verified
+    # A verified Solver answer is returned directly.
+    # The Finalizer is only used when all verification attempts fail.
+    if verified:
+        final_answer = latest_solver
+        state.skip_stage(
+            "finalizer",
+            "Skipped because the Solver answer passed verification."
         )
-        if not isinstance(final_answer, str) or not final_answer.strip():
-            raise ValueError("Finalizer returned an empty answer.")
-        final_answer = final_answer.strip()
-        if not verified:
+    else:
+        state.start_stage("finalizer")
+        try:
+            final_answer = finalizer(
+                question, latest_solver, latest_verifier, latest_critique, verified
+            )
+            if not isinstance(final_answer, str) or not final_answer.strip():
+                raise ValueError("Finalizer returned an empty answer.")
+            final_answer = final_answer.strip()
             final_answer += (
                 f"\n\nVERIFICATION STATUS: UNVERIFIED. "
                 f"The answer did not pass verification after {limit} attempts."
             )
-        state.complete_stage("finalizer", final_answer)
-    except Exception as exc:
-        state.fail_stage("finalizer", str(exc) if isinstance(exc, ProviderError) else "Finalizer failed.")
-        state.error_detail = traceback.format_exc()
-        provider_error = exc if isinstance(exc, ProviderError) else None
-        raise PipelineExecutionError("Finalizer stage failed.", state, provider_error) from exc
+            state.complete_stage("finalizer", final_answer)
+        except Exception as exc:
+            state.fail_stage("finalizer", str(exc) if isinstance(exc, ProviderError) else "Finalizer failed.")
+            state.error_detail = traceback.format_exc()
+            provider_error = exc if isinstance(exc, ProviderError) else None
+            raise PipelineExecutionError("Finalizer stage failed.", state, provider_error) from exc
 
     return state.to_api_response(latest_solver, latest_verifier, latest_critique, final_answer)
 
@@ -211,9 +225,9 @@ def finalize(question, solver_answer, verification_text, critique, verified):
 def run_mock_pipeline(question, scenario="wrong_calculation"):
     calls = {"attempt": 0}
 
-    def mock_solver(q, feedback):
+    def mock_solver(q, feedback, previous_answer):
         calls["attempt"] += 1
-        # Simulate a solver correcting its answer after receiving Critic feedback.
+        # Simulate a Solver correcting its previous answer after Critic feedback.
         if calls["attempt"] > 1:
             return solve(q, "correct")
         return solve(q, scenario)

@@ -1,3 +1,4 @@
+
 import os
 from dotenv import load_dotenv
 from .base import ProviderError
@@ -5,7 +6,11 @@ from .base import ProviderError
 load_dotenv()
 
 
-def solve(question: str, feedback: str | None = None) -> str:
+def solve(
+    question: str,
+    feedback: str | None = None,
+    previous_answer: str | None = None
+) -> str:
     """Gemini remains the Solver; import lazily so mock/tests need no API call."""
     try:
         from google import genai
@@ -25,16 +30,24 @@ def solve(question: str, feedback: str | None = None) -> str:
             )
         )
 
-        feedback_block = (
-            f"\n\nFeedback from the previous verification attempt:\n{feedback}\n"
-            "Re-evaluate the answer and correct any identified problems."
-            if feedback else ""
-        )
+        retry_context = ""
+
+        if previous_answer:
+            retry_context += (
+                f"\n\nYour previous answer was:\n{previous_answer}\n"
+                "Review this answer carefully. Do not simply repeat it."
+            )
+
+        if feedback:
+            retry_context += (
+                f"\n\nFeedback from the previous verification attempt:\n{feedback}\n"
+                "Use this feedback to identify and correct the problems."
+            )
 
         prompt = f"""You are the Solver in Refinra, an answer verification system.
 Solve the user's question carefully. Show a clear, concise derivation where useful.
 Check calculations, assumptions, units, and important details.
-{feedback_block}
+{retry_context}
 
 User question:
 {question}
