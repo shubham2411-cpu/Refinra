@@ -2,305 +2,166 @@
 
 ### Multi-Stage AI Verification & Refinement System
 
-Refinra is an experimental AI verification workflow that passes a question through multiple reasoning and review stages before returning a refined response.
+Refinra is a multi-stage AI system designed to improve the reliability of AI-generated answers through a structured verification and refinement workflow.
 
-Instead of relying on a single AI response, Refinra uses four sequential roles:
+Instead of relying on a single model's response, Refinra uses multiple AI providers in separate roles to solve, verify, critique, and finalize an answer.
 
-**Solver → Verifier → Critic → Finalizer**
+## How It Works
 
-The four roles currently use the same configured Gemini model, with separate role-specific prompts and responsibilities. They are sequential stages in one verification pipeline rather than four independently trained models.
+Refinra follows a sequential four-stage pipeline:
 
----
+1. **Solver (Gemini)** – Generates an initial answer to the user's question.
+2. **Verifier (Groq)** – Evaluates the answer and determines whether it passes verification.
+3. **Critic (OpenRouter)** – Analyzes failed answers and provides feedback for improvement.
+4. **Finalizer (OpenRouter)** – Produces the final response based on the verification process.
 
-## How Refinra Works
+The workflow is orchestrated by Refinra. These are separate roles in one pipeline, not independently trained models.
+
+## Workflow
 
 ```text
 User Question
-      |
-      v
+     |
+     v
    Solver
-      |
-      v
+   (Gemini)
+     |
+     v
   Verifier
-      |
-      v
-   Critic
-      |
-      v
+   (Groq)
+     |
+     v
+  Is the answer valid?
+     |
+   +---+---+
+   |       |
+  PASS    FAIL
+   |       |
+   |       v
+   |     Critic
+   |   (OpenRouter)
+   |       |
+   |       v
+   |   Feedback to Solver
+   |       |
+   |       v
+   |    Retry
+   |       |
+   +-------+
+     |
+     v
   Finalizer
-      |
-      v
+ (OpenRouter)
+     |
+     v
  Final Answer
 ```
+## Technology Stack
 
-### Agent Responsibilities
-
-#### 1. Solver
-
-Attempts to solve the user's question and produces an initial answer.
-
-#### 2. Verifier
-
-Checks the Solver's answer for correctness and provides:
-
-- Verdict
-- Confidence score
-- Explanation
-
-#### 3. Critic
-
-Reviews the Solver and Verifier outputs and looks for:
-
-- Incorrect reasoning
-- Missed assumptions
-- Verification mistakes
-- Inconsistencies
-
-#### 4. Finalizer
-
-Uses the available information from the previous stages to produce the final response.
-
----
-
-## Architecture
-
-```text
-Frontend
-   |
-   v
-FastAPI Backend
-   |
-   v
-Python Pipeline
-   |
-   +--> Solver
-   |
-   +--> Verifier
-   |
-   +--> Critic
-   |
-   +--> Finalizer
-   |
-   v
-Gemini API
-```
-
----
-
-## Tech Stack
-
-- Python
-- FastAPI
-- HTML
-- CSS
-- JavaScript
-- Google Gemini API
-- `google-genai`
-- `python-dotenv`
-- Git
-- GitHub
-
----
+| Component | Technology |
+|---|---|
+| Solver | Google Gemini |
+| Verifier | Groq |
+| Critic | OpenRouter |
+| Finalizer | OpenRouter |
+| Backend | Python |
+| API Framework | FastAPI |
+| Frontend | HTML, CSS, JavaScript |
+| Testing | Python unittest |
 
 ## Project Structure
 
 ```text
 Refinra/
 │
+├── api.py
+├── pipeline.py
+├── runstate.py
+├── gemini_pipeline.py
+│
+├── providers/
+│   ├── __init__.py
+│   ├── base.py
+│   ├── gemini_provider.py
+│   ├── groq_provider.py
+│   └── openrouter_provider.py
+│
+├── scripts/
+│   └── check_gemini.py
+│
+├── tests/
+│   └── test_orchestration.py
+│
 ├── frontend/
 │   └── index.html
 │
-├── api.py
-├── pipeline.py
-├── gemini_pipeline.py
-├── scripts/
-│   └── check_gemini.py
-├── requirements.txt
+├── docs/
+│   └── refinra-preview.png
+│
+├── .env.example
 ├── .gitignore
+├── requirements.txt
+├── LICENSE
 └── README.md
 ```
-
----
-
 ## API Endpoints
 
-### `GET /`
+Refinra provides the following API endpoints:
 
-Checks that the backend is running.
-
-### `GET /health`
-
-Returns the backend health status.
-
-Example:
-
-```json
-{
-  "status": "ok"
-}
-```
-
-### `POST /verify`
-
-Runs the complete four-stage verification pipeline.
-
-Request:
-
-```json
-{
-  "question": "What is 2 + 2?"
-}
-```
-
-The request is processed through Solver, Verifier, Critic, and Finalizer in sequence.
-
----
-
-## Running Locally
-
-### 1. Clone the repository
-
-```bash
-git clone https://github.com/shubham2411-cpu/Refinra.git
-cd Refinra
-```
-
-### 2. Create a virtual environment
-
-```bash
-python -m venv venv
-```
-
-### 3. Activate the virtual environment
-
-Windows Command Prompt:
-
-```cmd
-venv\Scripts\activate.bat
-```
-
-Windows PowerShell:
-
-```powershell
-venv\Scripts\Activate.ps1
-```
-
-macOS/Linux:
-
-```bash
-source venv/bin/activate
-```
-
-### 4. Install dependencies
-
-```bash
-pip install -r requirements.txt
-```
-
-### 5. Configure the Gemini API key
-
-Create a local `.env` file:
-
-```env
-GEMINI_API_KEY=your_api_key_here
-```
-
-Do not commit the `.env` file to GitHub.
-
-### 6. Start the server
-
-```bash
-uvicorn api:app --reload
-```
-
-### 7. Open Refinra
-
-```text
-http://127.0.0.1:8000/app/
-```
-
----
-
-## Error Handling
-
-Refinra includes handling for Gemini API rate-limit errors.
-
-When the Gemini API returns HTTP 429 / `RESOURCE_EXHAUSTED`, the backend returns a structured rate-limit error. Other pipeline failures return a generic verification error rather than exposing internal details.
-
----
+| Endpoint | Method | Description |
+|---|---|---|
+| `/` | GET | Root endpoint |
+| `/health` | GET | Checks application health |
+| `/verify` | POST | Runs the answer verification pipeline |
 
 ## Testing
 
-Refinra includes a deterministic mock pipeline that exercises the verification workflow without Gemini API calls. It covers:
+Refinra includes automated tests for its orchestration logic.
 
-- Correct answers
-- Incorrect calculations
-- Incomplete answers
-- Incorrect assumptions
-
-These checks validate deterministic pipeline and orchestration behavior. They do **not** prove that Gemini, the verifier, or Refinra is more accurate than a single AI model.
-
-`scripts/check_gemini.py` is a separate, manual Gemini connectivity smoke check. Run it explicitly from the project root only when a configured API key is available:
+Run the tests from the project root:
 
 ```bash
-python scripts/check_gemini.py
+python -m unittest discover -s tests -v
+
+The tests use deterministic test cases and do not require live API calls.
+
+They help validate pipeline behavior, including:
+
+- Pipeline orchestration.
+- Verification outcomes.
+- Retry behavior.
+- Handling of failed verification.
+
+**Note:** Passing automated tests does not establish that Refinra produces more accurate answers than a single AI model. That requires a separate evaluation using a suitable question dataset and baseline.
 ```
+## Configuration
 
-It is not part of normal application startup or automated test discovery.
+The project uses environment variables to configure API keys and model selection.
 
----
+The default model configuration is:
 
-## Important Limitations
+| Variable | Default |
+|---|---|
+| `GEMINI_MODEL` | `gemini-3.8-flash` |
+| `GROQ_MODEL` | `openai/gpt-oss-120b` |
+| `OPENROUTER_CRITIC_MODEL` | `nvidia/nemotron-3-ultra-550b-a55b:free` |
+| `OPENROUTER_FINALIZER_MODEL` | `baidu/ernie-5.5-flash-preview:free` |
+| `REFINRA_MODE` | `gemini` |
+| `REFINRA_MAX_ATTEMPTS` | `3` |
 
-Refinra is a verification and refinement system, not a guarantee of factual correctness.
+Model availability, free-tier limits, and API access depend on the respective providers and may change.
 
-The system does not completely eliminate AI hallucinations.
+## Limitations
 
-Its purpose is to introduce additional reasoning and checking stages so that potential mistakes can be identified and challenged before producing the final response.
+- Refinra depends on external AI providers and their API availability.
+- API rate limits and provider errors can interrupt execution.
+- Verification is performed by AI models and is not a guarantee of factual correctness.
+- Different models may disagree when evaluating an answer.
+- The project is intended for local experimentation and development, not production deployment.
 
-The confidence score generated by the Verifier is a model-generated assessment and should not be interpreted as a calibrated probability of correctness.
+## Security
 
----
-
-## Local-Only Scope
-
-The GitHub repository is public, but the application is intentionally designed to run locally.
-
-Public deployment would require rate limiting, abuse prevention, authentication, quota and cost management, monitoring, logging, and other production controls. Those concerns are outside the current project's main objective. Public deployment may be considered in the future.
-
----
-
-## Current Scope
-
-Refinra currently focuses on:
-
-- Multi-stage answer verification
-- Sequential AI reasoning
-- Verification and criticism
-- API integration
-- Backend/frontend communication
-- Local development
-
-The current version does **not** include:
-
-- Database storage
-- RAG
-- Vector databases
-- Web browsing
-- Authentication
-- Docker
-- Fine-tuning
-- Custom model training
-- LangChain/LangGraph
-
----
-
-## Project Goal
-
-The goal of Refinra is to explore whether a structured multi-stage workflow can help surface weaknesses in AI-generated answers before producing a final response.
-
----
-
-## Preview
-
-![Refinra Preview](docs/refinra-preview.png)
+- Store API keys in a local `.env` file.
+- Never commit `.env` or expose API keys publicly.
+- Use `.env.example` as a configuration template.
+- Keep sensitive credentials out of screenshots, logs, and source control.
