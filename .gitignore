@@ -1,5 +1,6 @@
 .env
 .env.*
+!.env.example
 
 venv/
 .venv/
@@ -17,3 +18,6 @@ Thumbs.db
 htmlcov/
 coverage.xml
 *.log
+
+Refinra-main.zip
+refinra-search.txt

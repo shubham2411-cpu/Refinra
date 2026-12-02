@@ -397,72 +397,10 @@ Return the final answer clearly and accurately.
 
 
 # ============================================================
-# FULL GEMINI PIPELINE
+# COMPATIBILITY ENTRY POINT
 # ============================================================
 
 def run_gemini_pipeline(question):
-
-    # --------------------------------------------------------
-    # Solver
-    # --------------------------------------------------------
-
-    print("\n--- SOLVER ---")
-
-    solver_answer = solve(question)
-
-    print(solver_answer)
-
-    # --------------------------------------------------------
-    # Verifier
-    # --------------------------------------------------------
-
-    print("\n--- VERIFIER ---")
-
-    verification = verify(
-        question,
-        solver_answer
-    )
-
-    print(f"Verdict:     {verification.verdict}")
-    print(f"Confidence:  {verification.confidence:.2f}")
-    print(f"Explanation: {verification.explanation}")
-
-    # --------------------------------------------------------
-    # Critic
-    # --------------------------------------------------------
-
-    print("\n--- CRITIC ---")
-
-    critique = criticize(
-        question,
-        solver_answer,
-        verification
-    )
-
-    print(critique)
-
-    # --------------------------------------------------------
-    # Finalizer
-    # --------------------------------------------------------
-
-    print("\n--- FINAL ANSWER ---")
-
-    final_answer = finalize(
-        question,
-        solver_answer,
-        verification,
-        critique
-    )
-
-    print(final_answer)
-
-    # --------------------------------------------------------
-    # API-compatible response
-    # --------------------------------------------------------
-
-    return {
-        "solver": solver_answer,
-        "verifier": _format_verifier(verification),
-        "critic": critique,
-        "final": final_answer
-    }
+    """Backward-compatible entry point; delegates to shared orchestration."""
+    from pipeline import run_provider_pipeline
+    return run_provider_pipeline(question)
